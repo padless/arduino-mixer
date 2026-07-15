@@ -1,0 +1,19 @@
+# Build output
+mixer/build/*.exe
+mixer/build/*.o
+mixer/build/*.obj
+
+# Debug logs
+debug-*.log
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+
+# Arduino IDE
+*.hex
+*.elf
