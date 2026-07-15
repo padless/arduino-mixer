@@ -1,6 +1,6 @@
 # Arduino Mixer
 
-**Version 0.3.1**
+**Version 0.3.2**
 
 Physical 6-channel volume mixer for Windows with Arduino Nano, CD74HC4067 multiplexers, and WS2812 indicators.
 

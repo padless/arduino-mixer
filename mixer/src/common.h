@@ -1,7 +1,7 @@
 #ifndef MIXER_COMMON_H
 #define MIXER_COMMON_H
 
-#define APP_VERSION "0.3.1"
+#define APP_VERSION "0.3.2"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>

@@ -1,5 +1,5 @@
 /*
- * Arduino Mixer Controller (CD74HC4067 x2 + WS2812) — firmware v0.3.1
+ * Arduino Mixer Controller (CD74HC4067 x2 + WS2812) — firmware v0.3.2
  *
  * Button gestures (per channel):
  *   Single tap       - toggle mute (ignored while monitoring active)
