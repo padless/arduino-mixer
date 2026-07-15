@@ -184,10 +184,15 @@ class MixerBackend(QObject):
             ch.volume = vol
             self._audio.apply_channel(logical, vol, ch.muted)
 
+    def _is_monitoring_active(self) -> bool:
+        return any(st == LED_CYAN for st in self._phys_led)
+
     @Slot(int, bool)
     def _on_arduino_mute(self, phys: int, muted: bool) -> None:
         logical = self._bindings.logical_from_physical(phys)
         if logical == LOGICAL_MASTER:
+            if self._is_monitoring_active():
+                return
             self._master.muted = muted
             self._audio.apply_master(self._master.volume, muted)
         elif 0 <= logical < NUM_CHANNELS:
@@ -216,7 +221,11 @@ class MixerBackend(QObject):
         self._apply_monitoring_visuals()
 
     def _apply_monitoring_visuals(self) -> None:
-        monitoring_active = any(st == LED_CYAN for st in self._phys_led)
+        monitoring_active = self._is_monitoring_active()
+        if monitoring_active and self._master.muted:
+            self._master.muted = False
+            self._audio.apply_master(self._master.volume, False)
+
         for ch in self._channels:
             ch.set_monitoring(False, False)
 

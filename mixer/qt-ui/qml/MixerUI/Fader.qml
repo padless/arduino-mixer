@@ -73,34 +73,18 @@ Item {
         anchors.fill: track
         radius: 8
         color: Theme.accent
-        opacity: monitorPulse.opacity
+        opacity: 0.14
         visible: root.monitoring
         z: 1
-
-        SequentialAnimation on opacity {
-            id: monitorPulse
-            running: root.monitoring
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.08; to: 0.22; duration: 700; easing.type: Easing.InOutSine }
-            NumberAnimation { from: 0.22; to: 0.08; duration: 700; easing.type: Easing.InOutSine }
-        }
     }
 
     Rectangle {
         anchors.fill: track
         radius: 8
         color: Theme.muteOn
-        opacity: dimPulse.opacity
+        opacity: 0.12
         visible: root.monitorDim
         z: 1
-
-        SequentialAnimation on opacity {
-            id: dimPulse
-            running: root.monitorDim
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.0; to: 0.16; duration: 120; easing.type: Easing.Linear }
-            NumberAnimation { from: 0.16; to: 0.0; duration: 120; easing.type: Easing.Linear }
-        }
     }
 
     Rectangle {

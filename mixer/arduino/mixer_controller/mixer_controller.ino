@@ -2,7 +2,7 @@
  * Arduino Mixer Controller (CD74HC4067 x2 + WS2812) — firmware v0.3.1
  *
  * Button gestures (per channel):
- *   Single tap       - toggle mute (solid red LED)
+ *   Single tap       - toggle mute (ignored while monitoring active)
  *   Hold             - temp monitoring until release (this ch cyan, others blink red)
  *   Double tap       - latch monitoring until double tap again (same visuals)
  *   Triple tap       - unmute all channels, exit monitoring
@@ -321,6 +321,11 @@ void updateWs2812() {
       continue;
     }
     if (monitoring) {
+      if (isMasterBinding(i)) {
+        led_state[i] = 2;
+        pixels.setPixelColor(i, pixels.Color(0, b, 0));
+        continue;
+      }
       if (isListenChannel(i)) {
         led_state[i] = 4;
         pixels.setPixelColor(i, pixels.Color(0, b, b));
@@ -346,6 +351,15 @@ void updateWs2812() {
 
 void applyEffectiveMutes() {
   bool monitoring = isMonitoring();
+
+  if (monitoring) {
+    for (int phys = 0; phys < ACTIVE_BUTTONS; phys++) {
+      if (isMasterBinding(phys) && mutes[phys]) {
+        mutes[phys] = 0;
+        send_mute(phys);
+      }
+    }
+  }
 
   for (int phys = 0; phys < ACTIVE_BUTTONS; phys++) {
     bool should_mute;
@@ -406,6 +420,9 @@ void onHoldEnd(int phys) {
 }
 
 void onSingleTap(int phys) {
+  if (isMonitoring())
+    return;
+
   if (isMasterBinding(phys)) {
     mutes[phys] = mutes[phys] ? 0 : 1;
     send_mute(phys);
