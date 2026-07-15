@@ -6,7 +6,7 @@ import hashlib
 import os
 import re
 
-from PySide6.QtCore import QFileInfo, QSize
+from PySide6.QtCore import QFileInfo
 from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtWidgets import QFileIconProvider
@@ -71,7 +71,4 @@ class AppIconProvider(QQuickImageProvider):
         self._service = service
 
     def requestImage(self, id: str, size, requestedSize):  # noqa: A002
-        image = self._service.get_image(id)
-        if image.isNull():
-            return QImage(), QSize()
-        return image, image.size()
+        return self._service.get_image(id)

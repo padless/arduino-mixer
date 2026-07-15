@@ -7,7 +7,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from .arduino_service import ArduinoBridge, ArduinoService
 from .audio_service import AudioService, SessionInfo
 from .bindings import BindingMap
-from .constants import APP_VERSION, LOGICAL_MASTER, NUM_CHANNELS
+from .constants import APP_VERSION, LED_CYAN, LED_MONITOR_DIM, LED_RED, LOGICAL_MASTER, NUM_CHANNELS
 from .icon_service import IconService
 from .meter import step_meter
 from .models import ChannelModel, MasterModel, SessionListModel
@@ -213,6 +213,21 @@ class MixerBackend(QObject):
                 self._master.set_physical(phys, states[phys])
             elif 0 <= logical < NUM_CHANNELS:
                 self._channels[logical].set_physical(phys, states[phys])
+        self._apply_monitoring_visuals()
+
+    def _apply_monitoring_visuals(self) -> None:
+        monitoring_active = any(st == LED_CYAN for st in self._phys_led)
+        for ch in self._channels:
+            ch.set_monitoring(False, False)
+
+        for phys, logical in enumerate(self._bindings.logical_for_physical):
+            if not (0 <= logical < NUM_CHANNELS):
+                continue
+            led = self._phys_led[phys]
+            if led == LED_CYAN:
+                self._channels[logical].set_monitoring(True, False)
+            elif monitoring_active and led in (LED_RED, LED_MONITOR_DIM):
+                self._channels[logical].set_monitoring(False, True)
 
     @staticmethod
     def _session_signature(sessions: list[SessionInfo]) -> list[tuple]:
@@ -307,25 +322,104 @@ class MixerBackend(QObject):
         self._refresh_sessions()
         self.pickerChanged.emit()
 
+    def _find_channel_with_session(
+        self, process_id: int, process_name: str, skip: int = -1
+    ) -> int:
+        for i, ch in enumerate(self._channels):
+            if i == skip or not ch.bound:
+                continue
+            if process_id and ch.processId == process_id:
+                return i
+            if (
+                process_name
+                and ch.processName
+                and ch.processName.lower() == process_name.lower()
+            ):
+                return i
+        return -1
+
+    def _clear_channel(self, ch: int) -> None:
+        self._audio.bind_channel(ch, None)
+        self._channels[ch].set_binding("", "", False, "", 0)
+        self._channels[ch].set_meter(0.0, 0.0)
+
+    def _channel_snapshot(self, ch: int) -> dict | None:
+        c = self._channels[ch]
+        if not c.bound:
+            return None
+        return {
+            "info": self._audio.binding_info(ch),
+            "volume": c.volume,
+            "muted": c.muted,
+            "display": c._display_name,
+            "process": c.processName,
+            "icon": c.iconSource,
+            "process_id": c.processId,
+        }
+
+    def _restore_channel_snapshot(self, ch: int, snap: dict | None) -> None:
+        if snap is None:
+            self._clear_channel(ch)
+            return
+        info = snap["info"]
+        if info and info.process_id:
+            info = next(
+                (s for s in self._audio.list_sessions() if s.process_id == info.process_id),
+                info,
+            )
+        self._audio.bind_channel(ch, info)
+        self._channels[ch].volume = snap["volume"]
+        self._channels[ch].muted = snap["muted"]
+        self._channels[ch].set_binding(
+            snap["display"],
+            snap["process"],
+            True,
+            snap["icon"],
+            snap["process_id"],
+        )
+
+    def _swap_channels(self, a: int, b: int) -> None:
+        sa = self._channel_snapshot(a)
+        sb = self._channel_snapshot(b)
+        self._restore_channel_snapshot(a, sb)
+        self._restore_channel_snapshot(b, sa)
+
+    def _apply_session_to_channel(self, ch: int, live: SessionInfo) -> None:
+        self._audio.bind_channel(ch, live)
+        self._channels[ch].volume = live.volume
+        self._channels[ch].muted = live.muted
+        icon = self._icons.ensure_cached(live.icon_path, live.exe_path)
+        self._channels[ch].set_binding(
+            live.display_name, live.process_name, True, icon, live.process_id
+        )
+
     @Slot(int, int)
     def selectSession(self, ch: int, item: int) -> None:
         self._picker_channel = -1
         self.pickerChanged.emit()
         if item <= 0:
-            self._audio.bind_channel(ch, None)
-            self._channels[ch].set_binding("", "", False, "")
+            self._clear_channel(ch)
             self._sync_hardware_bindings()
             return
+
         info = self._session_cache[item - 1]
         live = next(
             (s for s in self._audio.list_sessions() if s.process_id == info.process_id),
             info,
         )
-        self._audio.bind_channel(ch, live)
-        self._channels[ch].volume = live.volume
-        self._channels[ch].muted = live.muted
-        icon = self._icons.ensure_cached(live.icon_path, live.exe_path)
-        self._channels[ch].set_binding(live.display_name, live.process_name, True, icon)
+        duplicate = self._find_channel_with_session(
+            live.process_id, live.process_name, skip=ch
+        )
+        if duplicate >= 0:
+            if self._channels[ch].bound:
+                self._swap_channels(ch, duplicate)
+            else:
+                self._clear_channel(duplicate)
+                self._apply_session_to_channel(ch, live)
+        else:
+            self._apply_session_to_channel(ch, live)
+        self._active_count = sum(1 for c in self._channels if c.bound)
+        self.statusChanged.emit()
         self._sync_hardware_bindings()
 
     def shutdown(self) -> None:

@@ -16,6 +16,7 @@ Item {
         case 2: return Theme.meterGreen
         case 3: return Theme.muteOn
         case 4: return Theme.accent
+        case 5: return "#321212"
         case 6: return Theme.accentPurple
         case 7: return "#50A0FF"
         default: return "#282C36"

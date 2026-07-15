@@ -8,6 +8,8 @@ Item {
     property real modelVolume: 0.75
     property bool enabled: true
     property bool isMaster: false
+    property bool monitoring: false
+    property bool monitorDim: false
     property color capColor: isMaster ? Theme.masterCap : Theme.faderCap
     property color capHi: isMaster ? "#C8AAFF" : Theme.faderCapHi
 
@@ -23,9 +25,19 @@ Item {
         anchors.fill: parent
         radius: 8
         color: "#06080C"
-        border.color: "#10141C"
-        border.width: 1
+        border.color: root.monitoring ? Theme.accent
+            : (root.monitorDim ? "#703030" : "#10141C")
+        border.width: root.monitoring ? 2 : 1
         antialiasing: true
+
+        layer.enabled: root.monitoring
+        layer.effect: MultiEffect {
+            shadowEnabled: root.monitoring
+            shadowColor: Theme.accent
+            shadowBlur: 1.1
+            shadowOpacity: 0.55
+            shadowVerticalOffset: 0
+        }
 
         gradient: Gradient {
             orientation: Gradient.Vertical
@@ -58,7 +70,42 @@ Item {
     }
 
     Rectangle {
+        anchors.fill: track
+        radius: 8
+        color: Theme.accent
+        opacity: monitorPulse.opacity
+        visible: root.monitoring
+        z: 1
+
+        SequentialAnimation on opacity {
+            id: monitorPulse
+            running: root.monitoring
+            loops: Animation.Infinite
+            NumberAnimation { from: 0.08; to: 0.22; duration: 700; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.22; to: 0.08; duration: 700; easing.type: Easing.InOutSine }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: track
+        radius: 8
+        color: Theme.muteOn
+        opacity: dimPulse.opacity
+        visible: root.monitorDim
+        z: 1
+
+        SequentialAnimation on opacity {
+            id: dimPulse
+            running: root.monitorDim
+            loops: Animation.Infinite
+            NumberAnimation { from: 0.0; to: 0.16; duration: 120; easing.type: Easing.Linear }
+            NumberAnimation { from: 0.16; to: 0.0; duration: 120; easing.type: Easing.Linear }
+        }
+    }
+
+    Rectangle {
         id: cap
+        z: 2
         width: track.width - 6
         height: 26
         x: 3
@@ -99,6 +146,7 @@ Item {
     }
 
     Column {
+        z: 2
         anchors.left: track.right
         anchors.leftMargin: 4
         anchors.top: track.top
@@ -133,6 +181,7 @@ Item {
 
     MouseArea {
         id: dragArea
+        z: 3
         anchors.fill: track
         enabled: root.enabled
         preventStealing: true
@@ -153,6 +202,7 @@ Item {
     }
 
     Text {
+        z: 2
         anchors.centerIn: track
         visible: !root.enabled
         text: "—"

@@ -17,12 +17,14 @@ class ChannelModel(QObject):
         self._bound = False
         self._display_name = ""
         self._process_name = ""
+        self._process_id = 0
         self._icon_source = ""
         self._meter_level = 0.0
         self._meter_peak = 0.0
         self._physical_slider = -1
         self._phys_led = 0
         self._monitoring = False
+        self._monitor_dim = False
         self._hover_picker = False
         self._hover_assign = False
         self._hover_mute = False
@@ -74,6 +76,10 @@ class ChannelModel(QObject):
     def processName(self) -> str:
         return self._process_name
 
+    @Property(int, notify=changed)
+    def processId(self) -> int:
+        return self._process_id
+
     @Property(str, notify=changed)
     def iconSource(self) -> str:
         return self._icon_source
@@ -99,6 +105,10 @@ class ChannelModel(QObject):
         return self._monitoring
 
     @Property(bool, notify=changed)
+    def monitorDim(self) -> bool:
+        return self._monitor_dim
+
+    @Property(bool, notify=changed)
     def unassigned(self) -> bool:
         if self._physical_slider < 0:
             return True
@@ -114,9 +124,17 @@ class ChannelModel(QObject):
             return 2  # green fallback
         return self._phys_led
 
-    def set_binding(self, display: str, process: str, bound: bool, icon_source: str = "") -> None:
+    def set_binding(
+        self,
+        display: str,
+        process: str,
+        bound: bool,
+        icon_source: str = "",
+        process_id: int = 0,
+    ) -> None:
         self._display_name = display
         self._process_name = process
+        self._process_id = process_id
         self._icon_source = icon_source
         self._bound = bound
         self.changed.emit()
@@ -125,6 +143,12 @@ class ChannelModel(QObject):
         self._meter_level = level
         self._meter_peak = peak
         self.changed.emit()
+
+    def set_monitoring(self, active: bool, dim: bool = False) -> None:
+        if self._monitoring != active or self._monitor_dim != dim:
+            self._monitoring = active
+            self._monitor_dim = dim
+            self.changed.emit()
 
     def set_physical(self, slider: int, led: int) -> None:
         self._physical_slider = slider

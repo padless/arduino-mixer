@@ -65,8 +65,19 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: channel.label
-                color: Theme.textPrimary
+                color: channel.monitoring ? Theme.accent : Theme.textPrimary
                 font: Theme.fontLabel
+                renderType: Text.QtRendering
+            }
+
+            Text {
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                visible: channel.monitoring
+                text: "MON"
+                color: Theme.accent
+                font: Theme.fontSmall
                 renderType: Text.QtRendering
             }
         }
@@ -97,6 +108,8 @@ Item {
                 Layout.fillHeight: true
                 modelVolume: channel.volume
                 enabled: channel.bound
+                monitoring: channel.monitoring
+                monitorDim: channel.monitorDim
                 onVolumeChanged: (v) => Mixer.setChannelVolume(channelIndex, v)
             }
         }
