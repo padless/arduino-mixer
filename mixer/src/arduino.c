@@ -353,6 +353,14 @@ static DWORD WINAPI arduino_thread_proc(LPVOID param)
                             g_last_posted_mute[ch_idx] = mute;
                             PostMessage(g_hwnd, WM_ARDUINO_MUTE, (WPARAM)ch_idx, (LPARAM)mute);
                         }
+                    } else if (sscanf(line, "A:%d", &ch_idx) == 1 && ch_idx >= 0 && ch_idx < NUM_PHYSICAL) {
+                        PostMessage(g_hwnd, WM_ARDUINO_ASSIGN, (WPARAM)ch_idx, 0);
+                    } else if (line[0] == 'L' && line[1] == 'S' && line[2] == ',') {
+                        int s0 = 0, s1 = 0, s2 = 0;
+                        if (sscanf(line, "LS,%d,%d,%d", &s0, &s1, &s2) == 3) {
+                            WPARAM packed = (WPARAM)((s2 << 16) | ((s1 & 0xFF) << 8) | (s0 & 0xFF));
+                            PostMessage(g_hwnd, WM_ARDUINO_LED, packed, 0);
+                        }
                     } else if (strcmp(line, "READY") == 0) {
                         int i;
                         for (i = 0; i < NUM_CHANNELS; i++) {
@@ -462,6 +470,60 @@ void arduino_send_channel(int channel, float volume, int muted)
     if (pct > 100) pct = 100;
 
     snprintf(buf, sizeof(buf), "S,%d,%d,%d\n", channel, pct, muted ? 1 : 0);
+
+    WriteFile(g_port, buf, (DWORD)strlen(buf), &written, NULL);
+
+}
+
+
+
+void arduino_send_assign(int enable)
+
+{
+
+    char buf[16];
+
+    DWORD written = 0;
+
+
+
+    if (g_port == INVALID_HANDLE_VALUE)
+
+        return;
+
+
+
+    if (enable)
+
+        snprintf(buf, sizeof(buf), "ASSIGN\n");
+
+    else
+
+        snprintf(buf, sizeof(buf), "ASSIGN,OFF\n");
+
+    WriteFile(g_port, buf, (DWORD)strlen(buf), &written, NULL);
+
+}
+
+
+
+void arduino_send_binding(int physical, int logical)
+
+{
+
+    char buf[24];
+
+    DWORD written = 0;
+
+
+
+    if (g_port == INVALID_HANDLE_VALUE || physical < 0 || physical >= NUM_PHYSICAL)
+
+        return;
+
+
+
+    snprintf(buf, sizeof(buf), "B,%d,%d\n", physical, logical);
 
     WriteFile(g_port, buf, (DWORD)strlen(buf), &written, NULL);
 

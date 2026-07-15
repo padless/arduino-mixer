@@ -22,6 +22,7 @@ target_link_libraries(arduino_mixer PRIVATE
     user32
     shell32
     version
+    msimg32
 )
 
 if(MSVC)

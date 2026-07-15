@@ -1,0 +1,9 @@
+module MixerUI
+singleton Theme 1.0 Theme.qml
+LedLamp 1.0 LedLamp.qml
+VUMeter 1.0 VUMeter.qml
+Fader 1.0 Fader.qml
+SourceCard 1.0 SourceCard.qml
+MixerButton 1.0 MixerButton.qml
+ChannelModule 1.0 ChannelModule.qml
+MasterModule 1.0 MasterModule.qml

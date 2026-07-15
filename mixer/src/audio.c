@@ -227,6 +227,41 @@ static void wide_to_utf8(LPCWSTR wide, char *out, size_t out_size)
     out[out_size - 1] = '\0';
 }
 
+static int session_sort_cmp(const void *a, const void *b)
+{
+    const AudioSessionInfo *sa = (const AudioSessionInfo *)a;
+    const AudioSessionInfo *sb = (const AudioSessionInfo *)b;
+    const char *na = sa->display_name[0] ? sa->display_name : sa->process_name;
+    const char *nb = sb->display_name[0] ? sb->display_name : sb->process_name;
+    return _stricmp(na, nb);
+}
+
+static int finalize_sessions(AudioSessionInfo *sessions, int count)
+{
+    int i, write;
+
+    if (count <= 1)
+        return count;
+
+    qsort(sessions, (size_t)count, sizeof(AudioSessionInfo), session_sort_cmp);
+
+    write = 1;
+    for (i = 1; i < count; i++) {
+        if (sessions[i].process_id != 0 &&
+            sessions[i].process_id == sessions[i - 1].process_id) {
+            continue;
+        }
+        if (sessions[i].process_id == 0 &&
+            _stricmp(sessions[i].process_name, sessions[i - 1].process_name) == 0) {
+            continue;
+        }
+        if (write != i)
+            sessions[write] = sessions[i];
+        write++;
+    }
+    return write;
+}
+
 static void try_bind_channel(int ch, IAudioSessionControl *control)
 {
     IAudioSessionControl2 *control2 = NULL;
@@ -456,6 +491,8 @@ int audio_get_sessions(AudioSessionInfo *out, int max_count)
         control->lpVtbl->Release(control);
         count++;
     }
+
+    count = finalize_sessions(out, count);
 
     enumerator->lpVtbl->Release(enumerator);
 

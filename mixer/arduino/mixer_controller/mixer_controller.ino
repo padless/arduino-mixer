@@ -1,5 +1,5 @@
 /*
- * Arduino Mixer Controller (CD74HC4067 x2 + WS2812)
+ * Arduino Mixer Controller (CD74HC4067 x2 + WS2812) — firmware v0.3.1
  *
  * Button gestures (per channel):
  *   Single tap       - toggle mute (solid red LED)
@@ -47,12 +47,27 @@ int volumes[6] = {75, 75, 75, 75, 75, 75};
 int mutes[6] = {0, 0, 0, 0, 0, 0};
 int last_sent[6] = {-1, -1, -1, -1, -1, -1};
 int last_sent_mute[6] = {-1, -1, -1, -1, -1, -1};
+int slider_ema[6] = {512, 512, 512, 512, 512, 512};
+int slider_pending[6] = {-1, -1, -1, -1, -1, -1};
+int slider_pending_hits[6] = {0, 0, 0, 0, 0, 0};
 
 bool solo_mute[6] = {false, false, false, false, false, false};
 bool latch_listen[6] = {false, false, false, false, false, false};
 bool hold_listen[6] = {false, false, false, false, false, false};
 bool latch_active = false;
 int latch_owner = -1;
+
+bool assign_mode = false;
+unsigned long assign_confirm_until = 0;
+int assign_confirm_led = -1;
+int physical_logical[ACTIVE_BUTTONS] = {6, 0, 1};
+
+#define LOGICAL_MASTER_ID 6
+#define LED_ORANGE_R 255
+#define LED_ORANGE_G 100
+
+int led_state[ACTIVE_BUTTONS] = {0, 0, 0};
+int last_sent_led[ACTIVE_BUTTONS] = {-1, -1, -1};
 
 unsigned long last_read_ms = 0;
 unsigned long last_led_ms = 0;
@@ -67,9 +82,13 @@ struct ButtonGesture {
   int click_count;
   unsigned long last_release_ms;
   bool waiting_multi;
+  bool suppress_tap;
 };
 
 ButtonGesture btn_gesture[6];
+
+#define SLIDER_RAW_LO  30
+#define SLIDER_RAW_HI  990
 
 static int quantize_even_percent(int pct) {
   pct = constrain(pct, 0, 100);
@@ -80,14 +99,14 @@ static int quantize_even_percent(int pct) {
 }
 
 static int raw_to_percent(int raw) {
-  if (raw <= 8) return 0;
-  if (raw >= 1015) return 100;
-  int pct = map(raw, 0, 1023, 0, 100);
+  if (raw <= SLIDER_RAW_LO) return 0;
+  if (raw >= SLIDER_RAW_HI) return 100;
+  int pct = map(raw, SLIDER_RAW_LO, SLIDER_RAW_HI, 0, 100);
   return quantize_even_percent(pct);
 }
 
 bool anyHoldActive() {
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < ACTIVE_BUTTONS; i++) {
     if (hold_listen[i]) return true;
   }
   return false;
@@ -97,9 +116,38 @@ bool isMonitoring() {
   return latch_active || anyHoldActive();
 }
 
-bool isListenChannel(int ch) {
-  if (ch < 0 || ch >= 6) return false;
-  return latch_listen[ch] || hold_listen[ch];
+bool isListenChannel(int phys) {
+  if (phys < 0 || phys >= ACTIVE_BUTTONS) return false;
+  return latch_listen[phys] || hold_listen[phys];
+}
+
+bool isMasterBinding(int phys) {
+  if (phys < 0 || phys >= ACTIVE_BUTTONS) return false;
+  return physical_logical[phys] == LOGICAL_MASTER_ID;
+}
+
+bool isUnassigned(int phys) {
+  if (phys < 0 || phys >= ACTIVE_BUTTONS) return true;
+  return physical_logical[phys] < 0;
+}
+
+bool isAssignConfirmActive(unsigned long now) {
+  return assign_confirm_until != 0 && now < assign_confirm_until;
+}
+
+void finishAssignMode(int phys) {
+  ButtonGesture *g = &btn_gesture[phys];
+
+  assign_mode = false;
+  assign_confirm_led = phys;
+  assign_confirm_until = millis() + 500;
+  g->suppress_tap = true;
+  g->click_count = 0;
+  g->waiting_multi = false;
+  g->hold_active = false;
+  Serial.print("A:");
+  Serial.println(phys);
+  updateWs2812();
 }
 
 void selectChannel(int ch) {
@@ -128,6 +176,43 @@ int readSlider(int ch) {
   }
 
   return (int)(sum / 4);
+}
+
+static int filter_slider_raw(int ch, int raw) {
+  slider_ema[ch] = (slider_ema[ch] * 7 + raw) / 8;
+  return slider_ema[ch];
+}
+
+static void update_slider_volume(int ch, int raw) {
+  if (isUnassigned(ch))
+    return;
+
+  int filtered = filter_slider_raw(ch, raw);
+  int vol = raw_to_percent(filtered);
+
+  if (vol == volumes[ch]) {
+    slider_pending[ch] = -1;
+    slider_pending_hits[ch] = 0;
+    return;
+  }
+
+  if (vol != slider_pending[ch]) {
+    slider_pending[ch] = vol;
+    slider_pending_hits[ch] = 1;
+    return;
+  }
+
+  slider_pending_hits[ch]++;
+  if (slider_pending_hits[ch] < 2)
+    return;
+
+  if (abs(vol - volumes[ch]) < 4 && vol != 0 && vol != 100)
+    return;
+
+  volumes[ch] = vol;
+  slider_pending[ch] = -1;
+  slider_pending_hits[ch] = 0;
+  send_volume(ch);
 }
 
 int readButtonRaw(int ch) {
@@ -164,48 +249,125 @@ void send_volume(int ch) {
   Serial.println(volumes[ch]);
 }
 
+void send_led_states_if_changed() {
+  bool changed = false;
+  for (int i = 0; i < WS2812_COUNT; i++) {
+    if (led_state[i] != last_sent_led[i]) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed) return;
+
+  Serial.print("LS");
+  for (int i = 0; i < WS2812_COUNT; i++) {
+    Serial.print(",");
+    Serial.print(led_state[i]);
+    last_sent_led[i] = led_state[i];
+  }
+  Serial.println();
+}
+
 void updateWs2812() {
 #if !ENABLE_WS2812
   return;
 #endif
 
-  bool monitoring = isMonitoring();
-  bool blinkOff = ((millis() / 120) % 2) == 0;
+  unsigned long now = millis();
   uint8_t b = WS2812_BRIGHTNESS;
 
+  if (isAssignConfirmActive(now)) {
+    for (int i = 0; i < WS2812_COUNT; i++) {
+      if (i == assign_confirm_led) {
+        led_state[i] = 7;
+        pixels.setPixelColor(i, pixels.Color(0, 0, b));
+      } else {
+        led_state[i] = 0;
+        pixels.setPixelColor(i, 0, 0, 0);
+      }
+    }
+    pixels.show();
+    send_led_states_if_changed();
+    return;
+  }
+
+  if (assign_mode) {
+    bool blinkOn = ((now / 150) % 2) == 0;
+    for (int i = 0; i < WS2812_COUNT; i++) {
+      led_state[i] = 6;
+      if (blinkOn) {
+        pixels.setPixelColor(i, pixels.Color(b / 2, 0, b));
+      } else {
+        pixels.setPixelColor(i, 0, 0, 0);
+      }
+    }
+    pixels.show();
+    send_led_states_if_changed();
+    return;
+  }
+
+  if (assign_confirm_until != 0 && now >= assign_confirm_until) {
+    assign_confirm_until = 0;
+    assign_confirm_led = -1;
+  }
+
+  bool monitoring = isMonitoring();
+  bool blinkOff = ((millis() / 120) % 2) == 0;
+
   for (int i = 0; i < WS2812_COUNT; i++) {
+    if (isUnassigned(i)) {
+      led_state[i] = 1;
+      pixels.setPixelColor(i, pixels.Color(b, b / 2 + 1, 0));
+      continue;
+    }
     if (monitoring) {
       if (isListenChannel(i)) {
+        led_state[i] = 4;
         pixels.setPixelColor(i, pixels.Color(0, b, b));
       } else if (blinkOff) {
+        led_state[i] = 5;
         pixels.setPixelColor(i, 0, 0, 0);
       } else {
+        led_state[i] = 3;
         pixels.setPixelColor(i, pixels.Color(b, 0, 0));
       }
-    } else if (solo_mute[i]) {
+    } else if ((isMasterBinding(i) ? mutes[i] : solo_mute[i])) {
+      led_state[i] = 3;
       pixels.setPixelColor(i, pixels.Color(b, 0, 0));
     } else {
+      led_state[i] = 2;
       pixels.setPixelColor(i, pixels.Color(0, b, 0));
     }
   }
 
   pixels.show();
+  send_led_states_if_changed();
 }
 
 void applyEffectiveMutes() {
   bool monitoring = isMonitoring();
 
-  for (int i = 0; i < 6; i++) {
+  for (int phys = 0; phys < ACTIVE_BUTTONS; phys++) {
     bool should_mute;
-    if (monitoring) {
-      should_mute = !isListenChannel(i);
+
+    if (isUnassigned(phys))
+      continue;
+
+    if (isMasterBinding(phys)) {
+      if (monitoring)
+        continue;
+    } else if (monitoring) {
+      should_mute = !isListenChannel(phys);
     } else {
-      should_mute = solo_mute[i];
+      should_mute = solo_mute[phys];
     }
 
-    if (mutes[i] != (int)should_mute) {
-      mutes[i] = should_mute ? 1 : 0;
-      send_mute(i);
+    if (isMasterBinding(phys))
+      continue;
+
+    if (mutes[phys] != (int)should_mute) {
+      mutes[phys] = should_mute ? 1 : 0;
+      send_mute(phys);
     }
   }
 
@@ -221,57 +383,68 @@ void clearMonitoringState() {
   }
 }
 
-void onHoldStart(int ch) {
-  hold_listen[ch] = true;
+void onHoldStart(int phys) {
+  if (isMasterBinding(phys)) return;
+
+  hold_listen[phys] = true;
   applyEffectiveMutes();
 
 #if DEBUG_BUTTONS
   Serial.print("HOLD start ch=");
-  Serial.println(ch);
+  Serial.println(phys);
 #endif
 }
 
-void onHoldEnd(int ch) {
-  hold_listen[ch] = false;
+void onHoldEnd(int phys) {
+  hold_listen[phys] = false;
   applyEffectiveMutes();
 
 #if DEBUG_BUTTONS
   Serial.print("HOLD end ch=");
-  Serial.println(ch);
+  Serial.println(phys);
 #endif
 }
 
-void onSingleTap(int ch) {
-  solo_mute[ch] = !solo_mute[ch];
+void onSingleTap(int phys) {
+  if (isMasterBinding(phys)) {
+    mutes[phys] = mutes[phys] ? 0 : 1;
+    send_mute(phys);
+    updateWs2812();
+    return;
+  }
+
+  solo_mute[phys] = !solo_mute[phys];
   applyEffectiveMutes();
 
 #if DEBUG_BUTTONS
   Serial.print("TAP mute ch=");
-  Serial.print(ch);
+  Serial.print(phys);
   Serial.print(" on=");
-  Serial.println(solo_mute[ch]);
+  Serial.println(solo_mute[phys]);
 #endif
 }
 
-void onDoubleTap(int ch) {
+void onDoubleTap(int phys) {
+  if (isMasterBinding(phys)) return;
+
   if (!latch_active) {
     latch_active = true;
-    latch_owner = ch;
-    for (int i = 0; i < 6; i++) latch_listen[i] = false;
-    latch_listen[ch] = true;
-  } else if (ch == latch_owner) {
+    latch_owner = phys;
+    for (int i = 0; i < ACTIVE_BUTTONS; i++) latch_listen[i] = false;
+    latch_listen[phys] = true;
+  } else if (phys == latch_owner) {
     clearMonitoringState();
   } else {
-    latch_owner = ch;
-    for (int i = 0; i < 6; i++) latch_listen[i] = false;
-    latch_listen[ch] = true;
+    latch_owner = phys;
+    for (int i = 0; i < ACTIVE_BUTTONS; i++) latch_listen[i] = false;
+    latch_listen[phys] = true;
   }
 
   applyEffectiveMutes();
 
 #if DEBUG_BUTTONS
   Serial.print("DBL monitor ch=");
-  Serial.print(ch);
+  Serial.print(phys);
   Serial.print(" latch=");
   Serial.println(latch_active);
 #endif
@@ -302,6 +475,18 @@ void handleButtons(unsigned long now) {
   for (int i = 0; i < ACTIVE_BUTTONS; i++) {
     ButtonGesture *g = &btn_gesture[i];
     bool reading = readButton(i);
+    int unassigned = isUnassigned(i);
+
+    if (unassigned && !assign_mode) {
+      if (g->stable_pressed || g->waiting_multi || g->hold_active || g->click_count > 0) {
+        g->stable_pressed = false;
+        g->waiting_multi = false;
+        g->hold_active = false;
+        g->click_count = 0;
+        g->suppress_tap = false;
+      }
+      continue;
+    }
 
     if (reading != g->reading) {
       g->debounce_ms = now;
@@ -317,8 +502,17 @@ void handleButtons(unsigned long now) {
         g->stable_pressed = true;
         g->press_start_ms = now;
         g->hold_active = false;
+
+        if (assign_mode) {
+          finishAssignMode(i);
+          continue;
+        }
       } else {
-        if (g->hold_active) {
+        if (g->suppress_tap) {
+          g->suppress_tap = false;
+          g->click_count = 0;
+          g->waiting_multi = false;
+        } else if (g->hold_active) {
           onHoldEnd(i);
           g->hold_active = false;
         } else {
@@ -330,7 +524,8 @@ void handleButtons(unsigned long now) {
       }
     }
 
-    if (g->stable_pressed && !g->hold_active && (now - g->press_start_ms) >= HOLD_MS) {
+    if (g->stable_pressed && !g->hold_active && !isMasterBinding(i) &&
+        (now - g->press_start_ms) >= HOLD_MS) {
       g->hold_active = true;
       g->waiting_multi = false;
       g->click_count = 0;
@@ -364,6 +559,43 @@ void parse_line(String line) {
   line.trim();
   if (line.length() < 3) return;
 
+  if (line.startsWith("B,")) {
+    int idx1 = line.indexOf(',');
+    int idx2 = line.indexOf(',', idx1 + 1);
+    if (idx1 >= 0 && idx2 >= 0) {
+      int phys = line.substring(idx1 + 1, idx2).toInt();
+      int logical = line.substring(idx2 + 1).toInt();
+      if (phys >= 0 && phys < ACTIVE_BUTTONS) {
+        physical_logical[phys] = logical;
+        hold_listen[phys] = false;
+        latch_listen[phys] = false;
+        if (logical < 0) {
+          solo_mute[phys] = false;
+          mutes[phys] = 0;
+        } else if (logical != LOGICAL_MASTER_ID) {
+          solo_mute[phys] = false;
+        }
+        updateWs2812();
+      }
+    }
+    return;
+  }
+
+  if (line == "ASSIGN") {
+    assign_mode = true;
+    assign_confirm_until = 0;
+    assign_confirm_led = -1;
+    clearMonitoringState();
+    updateWs2812();
+    return;
+  }
+
+  if (line == "ASSIGN,OFF") {
+    assign_mode = false;
+    updateWs2812();
+    return;
+  }
+
   if (line.startsWith("S,")) {
     int ch = -1, vol = 0, mute = 0;
     int idx1 = line.indexOf(',');
@@ -392,7 +624,10 @@ void parse_line(String line) {
       last_sent_mute[i] = -1;
       send_volume(i);
     }
+    for (int i = 0; i < ACTIVE_BUTTONS; i++)
+      last_sent_led[i] = -1;
     applyEffectiveMutes();
+    updateWs2812();
   }
 }
 
@@ -428,11 +663,7 @@ void loop() {
     last_read_ms = now;
     for (int i = 0; i < ACTIVE_SLIDERS; i++) {
       int raw = readSlider(i);
-      int vol = raw_to_percent(raw);
-      if (abs(vol - volumes[i]) >= 2) {
-        volumes[i] = vol;
-        send_volume(i);
-      }
+      update_slider_volume(i, raw);
     }
 
     handleButtons(now);

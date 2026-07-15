@@ -1,14 +1,35 @@
 # Arduino Mixer
 
+**Version 0.3.1**
+
 Physical 6-channel volume mixer for Windows with Arduino Nano, CD74HC4067 multiplexers, and WS2812 indicators.
 
 ## Components
 
-- **PC app** (`mixer/`) — Win32 GUI, WASAPI per-app volume control, Serial link to Arduino
+- **PC app (Qt Quick GPU UI)** — `mixer/qt-ui/` — recommended, Skia GPU rendering, custom QML controls
+- **PC app (legacy)** — `mixer/` — Win32 + GDI fallback (`arduino_mixer.exe`)
 - **Firmware** (`mixer/arduino/`) — sliders, buttons, WS2812, mute/monitoring modes
 - **Guide** — [mixer/arduino/GUIDE.md](mixer/arduino/GUIDE.md) (wiring, Russian)
 
-## Build (Windows)
+## Build — Qt UI (recommended)
+
+Requires Python 3.10+:
+
+```bat
+cd mixer\qt-ui
+pip install -r requirements.txt
+run.bat
+```
+
+Or:
+
+```bat
+python main.py
+```
+
+Uses **Qt 6 Quick (PySide6)** — GPU scene graph, anti-aliased vector UI, blurred shadows, no WinForms/native controls.
+
+## Build — Legacy C UI (Windows)
 
 Requires MinGW GCC at `E:\gcc\bin\gcc.exe` (or edit `mixer/build.bat`):
 
@@ -36,15 +57,16 @@ cmake --build build
 
 ## Usage
 
-1. Run `arduino_mixer.exe`
-2. Bind an app (.exe) to each channel in the picker
-3. Move sliders on the physical panel to control volume
+1. Run the Qt UI (`python main.py`) or legacy `arduino_mixer.exe`
+2. Bind an app to each channel in the picker (icons + friendly names)
+3. Assign physical sliders via **Assign** button
+4. Move sliders on the physical panel to control volume and master
 
 ## Protocol (Serial 115200)
 
 | Direction | Format |
 |-----------|--------|
-| Arduino → PC | `V<ch>:<vol>`, `M<ch>:<mute>`, `READY` |
-| PC → Arduino | `S,<ch>,<vol>,<mute>`, `HELLO` |
+| Arduino → PC | `V<phys>:<vol>`, `M<phys>:<mute>`, `A:<phys>`, `LS,s0,s1,s2`, `READY` |
+| PC → Arduino | `S,<phys>,<vol>,<mute>`, `B,<phys>,<logical>`, `ASSIGN`, `HELLO` |
 
-Channels: 0–5 (= CH 1–6 in UI). Volume: 0–100%.
+Physical sliders: 0 = Master (default), 1 = CH1, 2 = CH2. Logical master = 6. Volume: 0–100%.
