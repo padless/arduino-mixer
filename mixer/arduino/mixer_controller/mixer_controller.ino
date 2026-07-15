@@ -83,6 +83,7 @@ struct ButtonGesture {
   unsigned long last_release_ms;
   bool waiting_multi;
   bool suppress_tap;
+  bool ignore_single_tap;
 };
 
 ButtonGesture btn_gesture[6];
@@ -395,6 +396,7 @@ void clearMonitoringState() {
     latch_listen[i] = false;
     hold_listen[i] = false;
   }
+  clearPendingClicks();
 }
 
 void clearPendingClicks() {
@@ -402,6 +404,7 @@ void clearPendingClicks() {
     btn_gesture[i].click_count = 0;
     btn_gesture[i].waiting_multi = false;
     btn_gesture[i].suppress_tap = false;
+    btn_gesture[i].ignore_single_tap = false;
   }
 }
 
@@ -489,10 +492,18 @@ void onTripleTap() {
 }
 
 void processMultiClick(int ch, int count) {
+  ButtonGesture *g = &btn_gesture[ch];
+
   if (count <= 0) return;
-  if (count == 1 && isMonitoring()) return;
-  if (count == 1) onSingleTap(ch);
-  else if (count == 2) onDoubleTap(ch);
+  if (count == 1) {
+    if (isMonitoring() || g->ignore_single_tap) {
+      g->ignore_single_tap = false;
+      return;
+    }
+    onSingleTap(ch);
+    return;
+  }
+  if (count == 2) onDoubleTap(ch);
   else onTripleTap();
 }
 
@@ -513,6 +524,7 @@ void handleButtons(unsigned long now) {
         g->hold_active = false;
         g->click_count = 0;
         g->suppress_tap = false;
+        g->ignore_single_tap = false;
       }
       continue;
     }
@@ -548,6 +560,8 @@ void handleButtons(unsigned long now) {
           g->click_count++;
           g->last_release_ms = now;
           g->waiting_multi = true;
+          if (isMonitoring())
+            g->ignore_single_tap = true;
         }
         g->stable_pressed = false;
       }
