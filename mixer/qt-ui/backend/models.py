@@ -120,9 +120,29 @@ class ChannelModel(QObject):
     def displayLed(self) -> int:
         if self.unassigned:
             return 1  # orange
+        if self._monitoring:
+            return 4  # cyan listen
+        if self._monitor_dim:
+            return self._phys_led if self._phys_led in (3, 5) else 3
         if self._phys_led in (0, 1):
             return 2  # green fallback
         return self._phys_led
+
+    @Property(str, notify=changed)
+    def muteLabel(self) -> str:
+        if not self._bound:
+            return "MUTE"
+        if self._monitoring:
+            return "MON"
+        if self._monitor_dim:
+            return "SOLO"
+        if self._muted:
+            return "MUTED"
+        return "MUTE"
+
+    @Property(bool, notify=changed)
+    def muteIndication(self) -> bool:
+        return self._bound and self._muted and not self._monitoring and not self._monitor_dim
 
     def set_binding(
         self,

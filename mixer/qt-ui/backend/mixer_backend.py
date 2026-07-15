@@ -37,6 +37,7 @@ class MixerBackend(QObject):
         self._assign_target = -1
         self._picker_channel = -1
         self._active_count = 0
+        self._was_monitoring = False
 
         vol, muted = self._audio.read_master()
         self._master.volume = vol
@@ -107,6 +108,10 @@ class MixerBackend(QObject):
     @Property(int, notify=pickerChanged)
     def pickerChannel(self) -> int:
         return self._picker_channel
+
+    @Property(bool, notify=statusChanged)
+    def monitoringActive(self) -> bool:
+        return self._is_monitoring_active()
 
     def _channel_bound_flags(self) -> list[bool]:
         return [ch.bound for ch in self._channels]
@@ -187,18 +192,26 @@ class MixerBackend(QObject):
     def _is_monitoring_active(self) -> bool:
         return any(st == LED_CYAN for st in self._phys_led)
 
+    def _sync_channel_mute_display(self) -> None:
+        for i, ch in enumerate(self._channels):
+            if ch.bound:
+                _vol, muted = self._audio.read_channel(i)
+                ch.muted = muted
+
     @Slot(int, bool)
     def _on_arduino_mute(self, phys: int, muted: bool) -> None:
         logical = self._bindings.logical_from_physical(phys)
+        monitoring = self._is_monitoring_active()
         if logical == LOGICAL_MASTER:
-            if self._is_monitoring_active():
+            if monitoring:
                 return
             self._master.muted = muted
             self._audio.apply_master(self._master.volume, muted)
         elif 0 <= logical < NUM_CHANNELS:
             ch = self._channels[logical]
-            ch.muted = muted
             self._audio.apply_channel(logical, ch.volume, muted)
+            if not monitoring:
+                ch.muted = muted
 
     @Slot(int)
     def _on_arduino_assign(self, phys: int) -> None:
@@ -237,6 +250,12 @@ class MixerBackend(QObject):
                 self._channels[logical].set_monitoring(True, False)
             elif monitoring_active and led in (LED_RED, LED_MONITOR_DIM):
                 self._channels[logical].set_monitoring(False, True)
+
+        if self._was_monitoring and not monitoring_active:
+            self._sync_channel_mute_display()
+        if monitoring_active != self._was_monitoring:
+            self.statusChanged.emit()
+        self._was_monitoring = monitoring_active
 
     @staticmethod
     def _session_signature(sessions: list[SessionInfo]) -> list[tuple]:

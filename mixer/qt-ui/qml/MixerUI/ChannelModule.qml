@@ -126,13 +126,17 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 30
             radius: 6
-            color: channel.muted && channel.bound ? Theme.muteOn : Theme.muteOff
-            border.color: channel.muted && channel.bound ? "#FF6060" : "#242A36"
+            color: channel.monitoring ? "#142030"
+                : (channel.monitorDim ? "#281818"
+                : (channel.muteIndication ? Theme.muteOn : Theme.muteOff))
+            border.color: channel.monitoring ? Theme.accent
+                : (channel.monitorDim ? "#703030"
+                : (channel.muteIndication ? "#FF6060" : "#242A36"))
             antialiasing: true
 
-            layer.enabled: channel.muted && channel.bound
+            layer.enabled: channel.muteIndication
             layer.effect: MultiEffect {
-                shadowEnabled: channel.muted && channel.bound
+                shadowEnabled: channel.muteIndication
                 shadowColor: "#FF4040"
                 shadowBlur: 0.7
                 shadowOpacity: 0.45
@@ -151,8 +155,10 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    text: channel.muted && channel.bound ? "MUTED" : "MUTE"
-                    color: channel.muted && channel.bound ? "#FFE6E6" : Theme.textDim
+                    text: channel.muteLabel
+                    color: channel.monitoring ? Theme.accent
+                        : (channel.monitorDim ? "#FFB0B0"
+                        : (channel.muteIndication ? "#FFE6E6" : Theme.textDim))
                     font: Theme.fontSmall
                     renderType: Text.QtRendering
                 }

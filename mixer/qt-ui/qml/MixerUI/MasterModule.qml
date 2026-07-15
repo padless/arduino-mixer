@@ -107,8 +107,8 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 30
             radius: 6
-            color: master.muted ? Theme.muteOn : Theme.muteOff
-            border.color: master.muted ? "#FF6060" : "#242A36"
+            color: (master.muted && !Mixer.monitoringActive) ? Theme.muteOn : Theme.muteOff
+            border.color: (master.muted && !Mixer.monitoringActive) ? "#FF6060" : "#242A36"
             antialiasing: true
 
             RowLayout {
@@ -117,15 +117,15 @@ Item {
                 spacing: 8
 
                 LedLamp {
-                    ledState: master.displayLed
+                    ledState: Mixer.monitoringActive ? 2 : master.displayLed
                     lampSize: 9
                 }
 
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    text: master.muted ? "MUTED" : "MUTE"
-                    color: master.muted ? "#FFE6E6" : Theme.textDim
+                    text: (master.muted && !Mixer.monitoringActive) ? "MUTED" : "MUTE"
+                    color: (master.muted && !Mixer.monitoringActive) ? "#FFE6E6" : Theme.textDim
                     font: Theme.fontSmall
                     renderType: Text.QtRendering
                 }

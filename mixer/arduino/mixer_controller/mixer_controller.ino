@@ -397,9 +397,18 @@ void clearMonitoringState() {
   }
 }
 
+void clearPendingClicks() {
+  for (int i = 0; i < ACTIVE_BUTTONS; i++) {
+    btn_gesture[i].click_count = 0;
+    btn_gesture[i].waiting_multi = false;
+    btn_gesture[i].suppress_tap = false;
+  }
+}
+
 void onHoldStart(int phys) {
   if (isMasterBinding(phys)) return;
 
+  clearPendingClicks();
   hold_listen[phys] = true;
   applyEffectiveMutes();
 
@@ -444,6 +453,8 @@ void onSingleTap(int phys) {
 void onDoubleTap(int phys) {
   if (isMasterBinding(phys)) return;
 
+  clearPendingClicks();
+
   if (!latch_active) {
     latch_active = true;
     latch_owner = phys;
@@ -479,6 +490,7 @@ void onTripleTap() {
 
 void processMultiClick(int ch, int count) {
   if (count <= 0) return;
+  if (count == 1 && isMonitoring()) return;
   if (count == 1) onSingleTap(ch);
   else if (count == 2) onDoubleTap(ch);
   else onTripleTap();
