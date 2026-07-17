@@ -1,0 +1,111 @@
+<UserControl x:Class="ArduinoMixer.Controls.PresetListItem"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:ArduinoMixer.Converters"
+             Height="Auto" MinHeight="0"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <conv:BoolToVisibilityConverter x:Key="BoolVis"/>
+    </UserControl.Resources>
+    <Border x:Name="RowHost" Height="42" Background="Transparent" ClipToBounds="True"
+            MouseLeftButtonUp="OnRowClick" Cursor="Hand"
+            SnapsToDevicePixels="True" UseLayoutRounding="True">
+        <Grid x:Name="RowContent">
+            <Grid Margin="8,0,4,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Name with marquee on hover -->
+                <Border x:Name="NameClip" ClipToBounds="True" VerticalAlignment="Center" Margin="0,0,8,0"
+                        MouseEnter="OnNameMouseEnter" MouseLeave="OnNameMouseLeave">
+                    <Canvas x:Name="NameCanvas" Height="20" ClipToBounds="True">
+                        <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="13"
+                                   Foreground="#E8EBF2" VerticalAlignment="Center"
+                                   TextWrapping="NoWrap"/>
+                    </Canvas>
+                </Border>
+
+                <!-- Bound app icons, right-aligned strip -->
+                <Border Grid.Column="1"
+                        Background="#182028" BorderBrush="#242A36" BorderThickness="1"
+                        CornerRadius="5" Padding="5,3" Margin="0,0,6,0" VerticalAlignment="Center"
+                        Visibility="{Binding HasIcons, Converter={StaticResource BoolVis}}">
+                    <ItemsControl ItemsSource="{Binding Icons}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="16" Height="16" Margin="0,0,3,0" CornerRadius="2"
+                                        Background="#10151D" SnapsToDevicePixels="True"
+                                        UseLayoutRounding="True">
+                                    <Image Source="{Binding}" Width="16" Height="16"
+                                           Stretch="Uniform" SnapsToDevicePixels="True"
+                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <Button Grid.Column="2" Width="28" Height="28" Cursor="Hand"
+                        Background="Transparent" BorderThickness="0"
+                        Click="OnTrashClick" ToolTip="Удалить?" VerticalAlignment="Center">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="Transparent" CornerRadius="4">
+                                <TextBlock Text="🗑" FontSize="13" Foreground="#E05050"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </Grid>
+
+            <Grid x:Name="ConfirmPanel" Visibility="Collapsed" IsHitTestVisible="True">
+                <Border x:Name="ConfirmFill" HorizontalAlignment="Right" Width="0"
+                        Background="#981919"/>
+                <Grid Margin="8,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="YesBtn" Content="да" Width="44" Height="26" Opacity="0"
+                            Click="OnYesClick" Cursor="Hand" FontSize="12" FontWeight="SemiBold">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="#2A1010" BorderBrush="#FF8080" BorderThickness="1"
+                                        CornerRadius="4" Padding="6,0">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      TextElement.Foreground="#FFE6E6"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <TextBlock x:Name="ConfirmLabel" Grid.Column="1" Text="удалить?" Opacity="0"
+                               Foreground="#FFE6E6" FontSize="13" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Button x:Name="NoBtn" Grid.Column="2" Content="нет" Width="44" Height="26" Opacity="0"
+                            Click="OnNoClick" Cursor="Hand" FontSize="12" FontWeight="SemiBold">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="#1A1E28" BorderBrush="#484E5C" BorderThickness="1"
+                                        CornerRadius="4" Padding="6,0">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      TextElement.Foreground="#E8EBF2"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

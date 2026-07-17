@@ -1,50 +1,77 @@
 # Arduino Mixer
 
-Physical 6-channel volume mixer for Windows with Arduino Nano, CD74HC4067 multiplexers, and WS2812 indicators.
+Physical multi-channel volume mixer for Windows: Arduino Nano hardware panel + .NET 8 WPF app (WASAPI per-app volumes).
 
-## Components
+**Version: 0.4.1** · License: [MIT](LICENSE)
 
-- **PC app** (`mixer/`) — Win32 GUI, WASAPI per-app volume control, Serial link to Arduino
-- **Firmware** (`mixer/arduino/`) — sliders, buttons, WS2812, mute/monitoring modes
-- **Guide** — [mixer/arduino/GUIDE.md](mixer/arduino/GUIDE.md) (wiring, Russian)
+## Repository layout
 
-## Build (Windows)
+| Path | Description |
+|------|-------------|
+| [`app/`](app/) | .NET 8 WPF desktop app (single-file EXE) |
+| [`firmware/`](firmware/) | Arduino sketch + wiring guide |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes |
+| [`VERSION`](VERSION) | Current version string |
 
-Requires MinGW GCC at `E:\gcc\bin\gcc.exe` (or edit `mixer/build.bat`):
+Legacy Win32 C (`mixer/`) was removed in 0.4.1.
+
+## Requirements
+
+- Windows 10/11 x64
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (to build)
+- Arduino Nano (or Uno/Mega) + CD74HC4067 multiplexers + WS2812 (optional)
+- Adafruit NeoPixel library (Arduino IDE Library Manager)
+
+## Quick start
+
+### App
 
 ```bat
-cd mixer
-build.bat
+cd app
+publish.bat
 ```
 
-Output: `mixer/build/arduino_mixer.exe`
+Run `app\publish\ArduinoMixer.exe`.
 
-Or with CMake:
+Details: [`app/README.md`](app/README.md).
 
-```bat
-cd mixer
-cmake -B build -G "MinGW Makefiles"
-cmake --build build
-```
+### Firmware
 
-## Arduino
+1. Open `firmware/mixer_controller/mixer_controller.ino` in Arduino IDE.
+2. Set `ACTIVE_SLIDERS` / `ACTIVE_BUTTONS` / `WS2812_COUNT` to match your wiring.
+3. Flash at **115200** baud (the app also probes **250000** for older builds).
 
-1. Install **Adafruit NeoPixel** library in Arduino IDE
-2. Open `mixer/arduino/mixer_controller/mixer_controller.ino`
-3. Adjust `ACTIVE_SLIDERS`, `ACTIVE_BUTTONS`, `WS2812_COUNT` for your hardware
-4. Upload to Arduino Nano @ 115200 baud
+Wiring guide (RU): [`firmware/GUIDE.md`](firmware/GUIDE.md).
 
-## Usage
+## Features
 
-1. Run `arduino_mixer.exe`
-2. Bind an app (.exe) to each channel in the picker
-3. Move sliders on the physical panel to control volume
+- Console UI: master + channels, segmented VU meters, Assign mapping
+- Per-app WASAPI binding; binding presets with exe icons
+- Settings: hardware volume step 1–10%; optional volume storage in presets
+- Hardware mute / monitoring gestures (firmware)
+- Dual-baud COM autodetect; optional bundled CH340/CP210x driver install
 
-## Protocol (Serial 115200)
+## Serial protocol (115200)
 
 | Direction | Format |
 |-----------|--------|
-| Arduino → PC | `V<ch>:<vol>`, `M<ch>:<mute>`, `READY` |
-| PC → Arduino | `S,<ch>,<vol>,<mute>`, `HELLO` |
+| Arduino → PC | `V<ch>:<vol>`, `M<ch>:<mute>`, `A:<phys>`, `LS,<s0>,…`, `READY` |
+| PC → Arduino | `S,<ch>,<vol>,<mute>`, `B,<phys>,<logical>`, `ASSIGN`, `STEP,<n>`, `HELLO` |
 
-Channels: 0–5 (= CH 1–6 in UI). Volume: 0–100%.
+Channels **0–5**. Volume **0–100%**. Physical sliders map to logical channels via **Assign**.
+
+## USB drivers
+
+Vendor INF/SYS/CAT files are **not** stored in this repository (license restrictions).  
+Place them under `app/src/ArduinoMixer/Resources/Drivers/` before publish — see [`app/README.md`](app/README.md).
+
+## CI (GitLab)
+
+[`.gitlab-ci.yml`](.gitlab-ci.yml) publishes a self-contained `ArduinoMixer.exe` on `main` and on tags.  
+Requires a **Windows** runner with the .NET 8 SDK (adjust or remove `tags:` to match your runners).
+
+## Contributing
+
+1. Keep `VERSION`, `CHANGELOG.md`, and `<Version>` in `ArduinoMixer.csproj` in sync.
+2. Do not commit `bin/`, `obj/`, `app/publish/`, or vendor driver binaries.
+3. Prefer small, focused commits; describe *why* in the message.

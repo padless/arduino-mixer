@@ -1,0 +1,18 @@
+# Normalize text; keep Windows scripts on CRLF
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sln text eol=crlf
+*.csproj text eol=crlf
+
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.wav binary
+*.dll binary
+*.exe binary
+*.sys binary
+*.cat binary

@@ -1,0 +1,2 @@
+# Place CP210x INF/SYS/CAT files in this folder before Release publish.
+# See ../README.md
